@@ -22,3 +22,6 @@ __pycache__/
 *.so
 *.dll
 *.tmp
+
+# The short demo recording is the one exception
+!docs/intro.mp4

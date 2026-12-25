@@ -13,6 +13,8 @@ The game, its animation, characters, music and voices are the work of the people
 - **Michael Knauer** and **Vince Lee**: the original programming
 - **Cinematronics**: published it in 1983, with Atari in Europe
 
+The title screen reads "© Starcom 1983".
+
 These names come from [Wikipedia](https://en.wikipedia.org/wiki/Dragon%27s_Lair_(1983_video_game)) and
 [Arcade History](https://www.arcade-history.com/game/702/). Corrections are welcome.
 
@@ -22,7 +24,7 @@ This is an unofficial fan project, not connected with or approved by any of them
 
 | Source | By | How it was used | In this repository? |
 |---|---|---|---|
-| Dragon's Lair laserdisc footage: `lair.m2v` and `lair.ogg` from the PAL package of [Dragon's Lair & Daphne Emulator](https://archive.org/details/dragons.lair.and.daphne.emulator), uploaded to the Internet Archive by XSamPlews on 18 July 2021. That page states no licence for the film | the owners of Dragon's Lair | converted into the clips the game plays | **No.** Neither the video nor the converted clips |
+| Dragon's Lair laserdisc footage: `lair.m2v` and `lair.ogg` from the PAL package of [Dragon's Lair & Daphne Emulator](https://archive.org/details/dragons.lair.and.daphne.emulator), uploaded to the Internet Archive by XSamPlews on 18 July 2021. That page states no licence for the film | the owners of Dragon's Lair | converted into the clips the game plays | Only the screenshots and 49-second recording in `docs`, to show what the game looks like. Not the video or the converted clips |
 | [DirkSimple](https://github.com/icculus/DirkSimple), `data/games/lair/game.lua`, commit `d5d75f9` | Ryan C. Gordon | the main source for the rules, scenes, moves, timings and scores | An altered version: `tools/clips.json` and `src/gamedata.inc`. Licence below |
 | Dragon's Lair Enhancement (DLE) 2.1 ROM set, 2005, from the [Dragon's Lair Project](https://www.dragons-lair-project.com/tech/enhancements/dle.asp) | Dave Hallock, with Jeff Kulczycki | its data was read to find the drawbridge scene's moves and timings, and where full-length death scenes start and end | Only those moves and frame numbers, in `tools/scenes.py` and the tables made from it. Not the ROM |
 | Dragon's Lair arcade ROMs: US revisions and the European version. The European set's notes say Matteo Marioni dumped it in 2001 | Cinematronics, Atari | read for comparison with the DLE ROM | No |
@@ -62,5 +64,11 @@ rooms reordered. They are not the original software, and Ryan C. Gordon isn't re
 
 The Unlicense doesn't cover the parts adapted from DirkSimple, including where they are built into `DLGAME.PRG`: the zlib licence applies to those. It also gives
 no rights to Dragon's Lair itself: not the film, characters, name, music or ROMs.
+
+## The pictures and recording
+
+The screenshots, `drawbridge.gif` and `intro.mp4` in `docs` were captured from the game running in Xemu with the real converted clips, playing itself. The emulator's own sound
+recording drifted slightly, so the video's soundtrack was laid in afterwards from the same sound data the game plays, timed to the recorded pictures. The
+game's beeps are missing from it. The Unlicense doesn't cover these files, because they show the film.
 
 If something here is yours and is credited wrongly, or you'd like it removed, please open an issue.

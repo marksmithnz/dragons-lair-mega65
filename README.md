@@ -4,10 +4,23 @@ The 1983 laserdisc arcade game, playable on the MEGA65: full-screen 320x200 vide
 23.976 frames a second, with sound, streamed from the SD card. The game runs entirely on the MEGA65. A PC is only needed
 once, beforehand, to compress the video.
 
+[![Dirk crosses the drawbridge, in the Xemu emulator](docs/drawbridge.gif)](docs/intro.mp4)
+
+**[Watch the opening with sound](docs/intro.mp4)** (49 seconds, recorded in Xemu)
+
+| | |
+|---|---|
+| ![Title screen](docs/1-title.png) | ![The drawbridge](docs/2-drawbridge.png) |
+| ![The tentacle room, with a hint to press up](docs/3-tentacles.png) | ![The Giddy Goons, with a hint to use the sword](docs/4-giddy-goons.png) |
+| ![The Lizard King](docs/5-lizard-king.png) | ![The black knight, with a hint to press left](docs/6-black-knight.png) |
+| ![The dragon and Princess Daphne](docs/7-dragon.png) | ![Fighting the dragon](docs/8-fight.png) |
+
+The arrows and swords are the optional hints. The game was playing itself here, which is why it says AUTO.
+
 **Status:** the whole game can be played from start to finish in the Xemu emulator. **It has not been tried on a real MEGA65 yet.**
 If you try it, please open an issue and say how it went.
 
-**The film is not included.** This repository holds the program, the tools and the documentation. Dragon's Lair is
+**The film is not included**, apart from the pictures and short recording above. This repository holds the program, the tools and the documentation. Dragon's Lair is
 copyrighted, so you need your own copy of the video, which the tools turn into files for the MEGA65. Please don't share
 the converted `.DLV` files either.
 
