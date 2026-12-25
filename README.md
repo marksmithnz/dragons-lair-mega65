@@ -178,3 +178,8 @@ Not tested:
 - A real MEGA65, or how fast a real SD card is
 - NTSC, beyond a brief look at an early version
 - Converting on Windows itself or on a Mac, or with any other copy of the video
+
+## Licence
+
+Public domain, under the [Unlicense](LICENSE): do what you like with it. Two exceptions: the game data adapted from DirkSimple is under the
+[zlib licence](LICENSES/DirkSimple.txt), and Dragon's Lair itself belongs to its owners. [CREDITS.md](CREDITS.md) has the details.
