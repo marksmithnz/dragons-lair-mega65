@@ -143,6 +143,15 @@ clip, down/up for ten at a time, R to replay, Space to hide the clip number.
   when a laserdisc player had to find the next scene.
 - The hints, the self-playing mode and endless lives are extras.
 
+## Is this the arcade machine's code?
+
+No. The MEGA65 program was written from scratch. It is not a disassembly, translation or conversion of the arcade machine's Z80 program, contains none of its
+code, and no disassembly of the original was made for this project.
+
+The rules, moves, timings and scores are mostly adapted from [DirkSimple](https://github.com/icculus/DirkSimple) by Ryan C. Gordon, an open-source player
+whose game logic was itself written from scratch. The drawbridge's moves and timings, and some death-scene frame numbers, were read as data from the Dragon's Lair
+Enhancement ROM. A disassembly published by others years ago was consulted to understand how that data is laid out. [CREDITS.md](CREDITS.md) has the details.
+
 ## How it works
 
 The PC does the hard work. It cuts each picture into 1,000 tiles of 8x8 pixels, finds which are already in the MEGA65's memory,

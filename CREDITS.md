@@ -43,6 +43,10 @@ The game program, clip player, video format, compressor and other tools, hint ar
 project in December 2026 by **Claude**, Anthropic's AI model, with **[marksmithnz](https://github.com/marksmithnz)**, whose idea it was. He set the
 direction, supplied the material and play-tested it. No code was copied from Daphne, from the arcade ROMs or from other MEGA65 programs.
 
+The program is not a disassembly, translation or conversion of the arcade machine's Z80 code, and no disassembly of the original was made for this project. The existing
+disassembly listed above, made by others, was consulted only to understand how the ROMs store their scene data. What was taken from the ROMs is numbers: moves,
+timings and laserdisc frame numbers.
+
 ## Tools and references
 
 - **[MEGA65](https://mega65.org)**, by Paul Gardner-Stephen, the MEGA team and contributors: the computer, and the manuals describing its hardware
