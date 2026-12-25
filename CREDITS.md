@@ -1,0 +1,61 @@
+# Credits and sources
+
+Everything this project was made from, who made it, and how it was used.
+
+## Dragon's Lair
+
+The game, its animation, characters, music and voices are the work of the people below. The rights belong to their owners.
+
+- **Rick Dyer** and Advanced Microcomputer Systems: concept and development
+- **Don Bluth**, with Gary Goldman, John Pomeroy and the Bluth studio's artists: design and animation
+- **Chris Stone**: music
+- **Dan Molina** (Dirk), **Vera Lanpher** (Daphne), **Michael Rye** (narrator): voices
+- **Michael Knauer** and **Vince Lee**: the original programming
+- **Cinematronics**: published it in 1983, with Atari in Europe
+
+These names come from [Wikipedia](https://en.wikipedia.org/wiki/Dragon%27s_Lair_(1983_video_game)) and
+[Arcade History](https://www.arcade-history.com/game/702/). Corrections are welcome.
+
+This is an unofficial fan project, not connected with or approved by any of them. "Dragon's Lair" is used only to say what the game is.
+
+## What was used
+
+| Source | By | How it was used | In this repository? |
+|---|---|---|---|
+| Dragon's Lair laserdisc footage: `lair.m2v` and `lair.ogg` from a PC copy of the game packaged for the Daphne emulator, dated 18 July 2021 | the owners of Dragon's Lair | converted into the clips the game plays | **No.** Neither the video nor the converted clips |
+| [DirkSimple](https://github.com/icculus/DirkSimple), `data/games/lair/game.lua`, commit `d5d75f9` | Ryan C. Gordon | the main source for the rules, scenes, moves, timings and scores | An altered version: `tools/clips.json` and `src/gamedata.inc`. Licence below |
+| Dragon's Lair Enhancement (DLE) 2.1 ROM set, 2005, from the [Dragon's Lair Project](https://www.dragons-lair-project.com/tech/enhancements/dle.asp) | Dave Hallock, with Jeff Kulczycki | its data was read to find the drawbridge scene's moves and timings, and where full-length death scenes start and end | Only those moves and frame numbers, in `tools/scenes.py` and the tables made from it. Not the ROM |
+| Dragon's Lair arcade ROMs: US revisions and the European version. The European set's notes say Matteo Marioni dumped it in 2001 | Cinematronics, Atari | read for comparison with the DLE ROM | No |
+| Disassembly of the arcade program (`lair-asm`, 1998-99), made with DASMx | the arcade code: Cinematronics. Reworked and commented by Matt Ownby | used to understand how the ROMs store their scenes | No |
+| MEGA65 ROM 920423 | Commodore and the MEGA65 team | to test with. The game also borrows its letter shapes from the ROM in the machine when it starts | No |
+
+The death scenes' exact end points were then set by measuring where the pictures fade or cut in the footage.
+
+Room order, "as the European arcade version is said to have done", rests on second-hand descriptions, not on a check of that ROM.
+
+## Written for this project
+
+The game program, clip player, video format, compressor and other tools, hint arrows, beeps and documentation were written for this
+project in December 2026 by **Claude**, Anthropic's AI model, with **[marksmithnz](https://github.com/marksmithnz)**, whose idea it was. He set the
+direction, supplied the material and play-tested it. No code was copied from Daphne, from the arcade ROMs or from other MEGA65 programs.
+
+## Tools and references
+
+- **[MEGA65](https://mega65.org)**, by Paul Gardner-Stephen, the MEGA team and contributors: the computer, and the manuals describing its hardware
+- **[Xemu](https://github.com/lgblgblgb/xemu)**, by Gábor Lénárt (LGB) and contributors: the emulator. The automated tests used a private build of it, changed to
+  press keys and record what the game did. That build isn't included, and you don't need it
+- **[Daphne](http://www.daphne-emu.com)**, by Matt Ownby and contributors: the laserdisc arcade emulator whose video layout this project uses
+- **[Dragon's Lair Project](https://www.dragons-lair-project.com)**, by Jeff Kinder and Dave Hallock
+- **[64tass](https://tass64.sourceforge.net/)**, by soci/singular: the assembler
+- **[ffmpeg](https://ffmpeg.org)**, **[Python](https://www.python.org)**, **[NumPy](https://numpy.org)**, **[OpenCV](https://opencv.org)**, **[lupa](https://github.com/scoder/lupa)**, **gcc**: the conversion tools
+- [Dan Sanderson's MEGA65 Welcome Guide](https://dansanderson.com/mega65/welcome/): the SD-card instructions in the README follow it
+
+## Licences
+
+**DirkSimple** is under the zlib licence, in full in [LICENSES/DirkSimple.txt](LICENSES/DirkSimple.txt). `tools/clips.json` and
+`src/gamedata.inc` are altered versions of its game data: converted to other formats, with the drawbridge scene replaced, death scenes lengthened and
+rooms reordered. They are not the original software, and Ryan C. Gordon isn't responsible for them.
+
+**The rest of this project:** no licence has been chosen yet.
+
+If something here is yours and is credited wrongly, or you'd like it removed, please open an issue.
