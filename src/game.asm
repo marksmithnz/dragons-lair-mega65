@@ -13,7 +13,13 @@
 ;          $10000-$37FFF  tiles, half 0 (not $1F7C0-$1FFFF: colour RAM's shadow)
 ;          $38000-$5FFFF  tiles, half 1. The ROM at $20000 is overwritten; a
 ;                         reset loads it again
-;          $8000000-$87FFFFF  stream ring
+;          $8000000-$83FFFFF  stream ring: this clip, then the one likely to follow
+;          $8400000-$87FFFFF  the start of every death in this room and the next
+;
+; Reading ahead: when the current clip is all in memory, the loader fetches the
+; starts of the deaths in the room that comes next, then opens the clip that
+; should come next and carries on filling the ring. If it guessed wrong, the ring
+; is emptied and the right clip is opened, which costs a moment's pause.
 ;
 ; Time is counted in video frames. vf is the frame of the clip on screen now,
 ; and off is the frame at which the current sequence began.
@@ -48,6 +54,8 @@ WAIT    = 18                    ; frames auto mode waits, so people can see the 
 HOLD    = 10                    ; after a death: frames the last picture stays up...
 PAUSE   = 28                    ; ...and frames until the game goes on, about as long as a
                                 ; laserdisc player took to find the next scene
+LOOK    = 50                    ; a new room's first picture stays still for this many screen
+                                ; refreshes (50 = 1 second), so people can see what's there
 BLINK   = 20                    ; screen refreshes in one flash of the arrow: 3 a second at most
 
         *= $02
@@ -120,7 +128,42 @@ conf    .fill 1                 ; refreshes left of the white "yes!" arrow
 confdir .fill 1
 paused   .fill 1                 ; 0 = no, 1 = holding a death's last picture, 2 = black
 pausevf .fill 1
+; --- the loader
+cdone   .fill 1                 ; 1 = the clip on screen is completely in memory
+inhead  .fill 1                 ; 1 = it is playing from a stored death's start
+lkind   .fill 1                 ; what is being read: 0 nothing, 1 to the ring, 2 a death's start
+lclip   .fill 1
+lscene  .fill 1                 ; room of the last clip in the ring
+qn      .fill 1                 ; clips waiting in the ring after this one
+qclip   .fill 4
+qpos0   .fill 4                 ; where they start
+qpos1   .fill 4
+qpos2   .fill 4
+qdone   .fill 4                 ; 1 = completely read
+pendv   .fill 1                 ; 1 = pend is the next clip to open
+pend    .fill 1
+topen   .fill 1                 ; 1 = the rest of this death has been opened...
+tpos    .fill 3                 ; ...and starts here
+tail    .fill 1                 ; 1 = the file being read is one of those
+hw      .fill 3                 ; where the death's start is being stored
+bank    .fill 1                 ; which of the two sets of deaths
+bscene  .fill 2                 ; the rooms they belong to
+bcount  .fill 2                 ; how many are ready
+planv   .fill 1                 ; 1 = plan holds the choice of the next room
+peek    .fill 1                 ; 1 = only working out what comes next
+gapt    .fill 1                 ; pauses between clips, for testing: this one...
+gapmax  .fill 1
+gapsum  .fill 2
+gapn    .fill 1
+hits    .fill 1                 ; clips that were waiting, deaths that were, and wrong guesses
+heads   .fill 1
+misses  .fill 1
+still   .fill 1                 ; refreshes left of a room's first picture standing still
+dropped .fill 1                 ; 1 = the rest of this clip was thrown away
 zpend
+        .cerror * > $100, "out of base page"
+PSIZE   = 29                    ; a choice of room: scene, then rand to the end of chosen
+        .cerror chosen+13-rand != PSIZE-1, "plan is the wrong size"
 
         *= $2001
         .word nextl, 10
@@ -155,6 +198,13 @@ start   sei
         sta $dd0d
         lda $dc0d
         lda $dd0d
+        lda #0                  ; on a real MEGA65, the Ethernet, disk port and serial
+        sta $d6e1               ; port controllers could interrupt us too
+        sta $d697
+        sta $d0e0
+        sta $d7f1               ; the disk port mustn't slow the CPU down
+        lda #3
+        sta $dd00
         lda #0
         sta $d01a
         sta $d015               ; no sprites
@@ -341,6 +391,9 @@ _same   dex
         sta $d019
         sta $d01a
         cli
+        lda #$ff
+        sta bscene
+        sta bscene+1
         lda #K_HINT
         sta opts
         lda #S_ATTRACT
@@ -373,26 +426,29 @@ _do     lda #0
 
 ; ---- prepare a frame if the last one was taken, else read more of the file
 pump    lda ended
-        bne _x
+        beq +
+        jsr drop                ; the picture is standing still: read on
+        bra _read
++
         lda ready
         bne _read
         jsr have                ; is a whole packet in memory?
         bcc _read
         jsr prepare
         bcs _end
-_x      rts
+        rts
 _end    lda #1
         sta ended
         rts
-_read   lda eof
-        bne _x
-        lda av+2
-        cmp #$7e                ; ring nearly full?
-        bcs _x
-        jmp sector
+_read   jmp load
 
 ; ---- one step of the rules
-rules   lda paused
+rules   lda still               ; moves don't count until the room comes to life
+        beq +
+        lda #0
+        sta event
+        rts
++       lda paused
         beq +
         lda #0
         sta event
@@ -573,10 +629,14 @@ _over   ldx scene
         bra begin
 
 toattrdead                      ; after a lost game: the title picture, then the film
+        lda #0
+        sta planv
         lda #S_ATTRACT
         sta scene
         bra startdead
 toattract
+        lda #0
+        sta planv
         lda #S_ATTRACT
         sta scene
 startalive
@@ -876,6 +936,8 @@ startgame
         inx
         cpx #nx
         bne -
+        lda #0
+        sta planv
         lda opts
         and #K_RAND
         sta rand
@@ -888,6 +950,17 @@ startgame
 
 ; ---- which room next? A = 1 if Dirk just died
 choose  sta died
+        lda planv               ; worked out already?
+        beq _new
+        ldx #0
+        stx planv
+        lda plan+PSIZE          ; for the same outcome?
+        cmp died
+        bne _new
+        jsr useplan
+        lda scene
+        jmp _go
+_new
         lda scene
         cmp #S_ATTRACT
         beq _pick
@@ -902,8 +975,10 @@ choose  sta died
         bra _pick
 _lair   lda died                ; the last room repeats until it's beaten
         bne _go2
-        jmp toattract           ; the game is won
-_go2    jmp startdead
+        lda #S_ATTRACT          ; the game is won
+        jmp _go
+_go2    lda scene
+        jmp _go
 _room   lda rerun
         beq _first
         lda died                ; second chances: beaten rooms leave the list
@@ -1010,11 +1085,57 @@ _random lda $d012               ; any of the row's rooms not played yet
         cmp #S_VEST             ; it was played at the start, so this row is skipped once
         beq _next
 _go     sta scene
-        lda died
+        lda peek
+        beq +
+        rts
++       lda died
         bne +
         jmp startalive
 +       jmp startdead
 bits    .byte 1,2,4
+
+; ---- work out the next room without going there. A = 1 if Dirk is dying
+lookahead
+        sta plan+PSIZE
+        ldx #PSIZE-2            ; keep things as they are now
+-       lda rand,x
+        sta save+1,x
+        dex
+        bpl -
+        lda scene
+        sta save
+        lda #0
+        sta planv
+        lda #1
+        sta peek
+        lda plan+PSIZE
+        jsr choose
+        lda #0
+        sta peek
+        ldx #PSIZE-2
+-       lda rand,x
+        sta plan+1,x
+        lda save+1,x
+        sta rand,x
+        dex
+        bpl -
+        lda scene
+        sta plan
+        lda save
+        sta scene
+        lda #1
+        sta planv
+        rts
+useplan ldx #PSIZE-2
+-       lda plan+1,x
+        sta rand,x
+        dex
+        bpl -
+        lda plan
+        sta scene
+        rts
+plan    .fill PSIZE+1
+save    .fill PSIZE
 
 ; ---- short tones: X = 0 accepted, 1 refused
 dobeep  lda bfreq,x
@@ -1156,13 +1277,214 @@ play    lda #0
         lda #$42                ; sound off
         sta $d720
         sta $d740
-        lda #$22                ; close the last file
-        jsr hdos
+        lda $d7fa
+        sta gapt
         lda half
         eor #$0a
         sta half
-        ldx clip                ; clip number -> file name
-        lda cliplo,x
+        lda #0
+        sta cdone
+        sta inhead
+        sta dropped
+        lda qn                  ; is it the clip waiting in the ring?
+        beq _notq
+        lda qclip
+        cmp clip
+        bne _notq
+        lda qpos0
+        sta rd
+        lda qpos1
+        sta rd+1
+        lda qpos2
+        sta rd+2
+        lda qdone
+        sta cdone
+        jsr setav
+        dec qn
+        ldx #0                  ; move the others up
+-       lda qclip+1,x
+        sta qclip,x
+        lda qpos0+1,x
+        sta qpos0,x
+        lda qpos1+1,x
+        sta qpos1,x
+        lda qpos2+1,x
+        sta qpos2,x
+        lda qdone+1,x
+        sta qdone,x
+        inx
+        cpx #3
+        bne -
+        inc hits
+        jmp prefill
+
+_notq   lda lkind               ; no: stop reading, and empty the ring
+        beq +
+        jsr closef
++       lda #0
+        sta lkind
+        sta qn
+        sta pendv
+        sta planv
+        sta topen
+        sta tail
+        sta wr
+        sta wr+1
+        sta wr+2
+        sta rd
+        sta rd+1
+        sta rd+2
+        jsr setav
+        lda scene
+        sta lscene
+        jsr findhead            ; a death whose start we have?
+        bcc _open
+        lda #0
+        sta rd
+        sta rd+1
+        stx rd+2                ; X = its place
+        lda #1
+        sta inhead
+        inc heads
+        jsr opentail
+        jmp prefill
+_open   inc misses
+        lda clip
+        ldx #$43                ; 'C'
+        jsr openf
+        lda #1
+        sta lkind
+
+prefill lda inhead              ; have at least 256K before starting
+        bne +
+        lda cdone
+        bne +
+        lda av+2
+        cmp #$04
+        bcs +
+        jsr load
+        bra prefill
++
+        lda #<SND               ; sound position back to the first slot
+        sta $d72a
+        sta $d74a
+        lda #>SND
+        sta $d72b
+        sta $d74b
+        lda #0
+        sta $d72c
+        sta $d74c
+        ; file header: 64 bytes, then the first four sound blocks
+        lda #0
+        sta slot
+        lda #64
+        jsr skiprd
+-       jsr sound
+        lda slot
+        cmp #4
+        bne -
+        lda #0
+        sta acc
+        sta acc+1
+        lda #1
+        sta due
+        sta vf                  ; the first frame shown makes this 0
+        lda #$ff
+        sta vf
+        sta vf+1
+        jsr prepare
+        lda $d7fa               ; how long did that take? (for testing)
+        sec
+        sbc gapt
+        cmp gapmax
+        bcc +
+        sta gapmax
++       clc
+        adc gapsum
+        sta gapsum
+        bcc +
+        inc gapsum+1
++       inc gapn
+        lda flags
+        and #$40
+        beq +
+        lda #1                  ; a still picture: nothing after this frame
+        sta ended
++       lda #0                  ; a room's first clip? Let people look before it starts
+        sta still
+        ldx scene
+        cpx #S_ATTRACT
+        beq +
+        cpx #S_INTRO            ; (the drawbridge fades in, so it doesn't need it)
+        beq +
+        lda alivec,x
+        cmp clip
+        bne +
+        lda #LOOK
+        sta still
++       lda #1
+        sta playing
+        rts
+
+; ---- call Hyppo; carry set = success
+hdos    sta $d640
+        clv
+        rts
+
+; ---- av = bytes in the ring from rd on
+setav   lda wr
+        sec
+        sbc rd
+        sta av
+        lda wr+1
+        sbc rd+1
+        sta av+1
+        lda wr+2
+        sbc rd+2
+        and #$3f
+        sta av+2
+        rts
+
+; ---- no more pictures are wanted from this clip: make room
+drop    lda dropped
+        bne _x
+        inc dropped
+        lda qn
+        bne _next
+        lda lkind
+        cmp #1
+        bne +
+        jsr closef
+        lda #0
+        sta lkind
++       lda #1
+        sta cdone
+        lda wr
+        sta rd
+        lda wr+1
+        sta rd+1
+        lda wr+2
+        sta rd+2
+        bra _av
+_next   lda qpos0
+        sta rd
+        lda qpos1
+        sta rd+1
+        lda qpos2
+        sta rd+2
+_av     lda #0
+        sta inhead
+        jmp setav
+_x      rts
+
+closef  lda #$22                ; close all files
+        jmp hdos
+
+; ---- open clip A's file; X = first letter of its name
+openf   stx fname
+        sta lclip
+        tax
+        lda cliplo,x            ; clip number -> file name
         sta p
         lda cliphi,x
         sta p+1
@@ -1187,23 +1509,7 @@ _less   pla
         inx
         cpx #5
         bne _dig
-        lda #0
-        ldx #wr
--       sta 0,x
-        inx
-        cpx #p
-        bne -
-        lda #<SND               ; sound position back to the first slot
-        sta $d72a
-        sta $d74a
-        lda #>SND
-        sta $d72b
-        sta $d74b
-        lda #0
-        sta $d72c
-        sta $d74c
-
-        lda #>fname             ; open the file (Hyppo SD card calls)
+        lda #>fname             ; (Hyppo SD card calls)
         tay
         ldx #0
         lda #$2e                ; setname
@@ -1214,101 +1520,286 @@ _less   pla
         bcc nofile
         lda #$18                ; openfile
         jsr hdos
-        bcs prefill
+        bcc nofile
+        rts
 nofile  lda #0                  ; palette entry 0 = red: file not found
         sta $d120
         lda #$0f
         sta $d100
         jmp nofile
 
-prefill jsr sector              ; buffer 256K before starting
-        lda eof
-        bne +
-        lda av+2
-        cmp #$04
-        bcc prefill
-+
-        ; file header: 64 bytes, then the first four sound blocks
-        lda #0
-        sta slot
-        lda #64
-        jsr skiprd
--       jsr sound
-        lda slot
-        cmp #4
-        bne -
-        lda #0
-        sta acc
-        sta acc+1
+; ---- the rest of a death goes into the ring
+opentail
+        lda wr
+        sta tpos
+        lda wr+1
+        sta tpos+1
+        lda wr+2
+        sta tpos+2
+        lda clip
+        ldx #$54                ; 'T'
+        jsr openf
         lda #1
-        sta due
-        sta vf                  ; the first frame shown makes this 0
-        lda #$ff
-        sta vf
-        sta vf+1
-        jsr prepare
-        lda flags
-        and #$40
+        sta topen
+        sta tail
+        sta lkind
+        rts
+
+; ---- is the start of the clip in memory? carry set: yes, X = its place
+findhead
+        ldx clip
+        lda quickc,x
+        beq _no
+        ldy #1
+_bank   lda bscene,y
+        cmp scene
+        bne _next
+        lda bcount,y
+        beq _next
+        sta t
+        ldx scene
+        lda quickat,x
+        tax
+        lda #0
+        sta t+1
+_look   lda quicks,x
+        cmp clip
+        beq _yes
+        inx
+        inc t+1
+        lda t+1
+        cmp t
+        bne _look
+_next   dey
+        bpl _bank
+_no     clc
+        rts
+_yes    lda t+1
+        jsr place
+        sec
+        rts
+; X = high byte of the address of start number A in set Y: 256K each, from 4MB up
+place   asl
+        asl
+        cpy #0
         beq +
-        lda #1                  ; a still picture: nothing after this frame
-        sta ended
+        ora #$20
++       ora #$40
+        tax
+        rts
+
+; ---- one step of reading: a sector, or finding something to read
+load    lda lkind
+        beq pick
+        cmp #2
+        beq _head
+        lda av+2
+        cmp #$3e                ; ring nearly full?
+        bcs _x
+        ldx #wr
+        jsr sector
+        bcs _end
+        lda wr+2
+        and #$3f
+        sta wr+2
+        lda av+1
+        adc #2                  ; (carry is clear)
+        sta av+1
+        bcc _x
+        inc av+2
+_x      rts
+_end    jsr closef
+        lda #0
+        sta lkind
+        lda qn
+        bne _queued
+        ldx lclip               ; the clip on screen. A death comes in two files
+        lda quickc,x
+        beq _all
+        lda tail
+        bne _all
+        jmp opentail
+_all    lda #1
+        sta cdone
+        rts
+_queued tax
+        lda #1
+        sta qdone-1,x
+        rts
+_head   ldx #hw
+        jsr sector
+        bcc _x
+        jsr closef
+        lda #0
+        sta lkind
+        ldx bank
+        inc bcount,x
+        rts
+
+; ---- nothing to read: what will be wanted next?
+pick    lda pendv
+        beq +
+        jmp _pend
++       lda qn
+        beq _now
+        cmp #3
+        bcs _x                  ; that's enough
+        tax
+        lda qclip-1,x
+        bra _then
+_now    lda flags               ; is Dirk dying, or is the game over?
+        bmi _dying
+        and #$20
+        bne _over
+        lda clip
+_then   tax
+        lda nextc,x
+        cmp #254
+        bcc _clip
+        beq _alive
+        lda planv               ; the end of the room. One room ahead is enough
+        bne _x
+        lda #0
+        jsr lookahead
+        lda plan
+        sta lscene
+_alive  ldx lscene
+        lda alivec,x
+        bra _clip
+_dying  lda opts
+        and #K_LIVES
+        bne +
+        lda lives
+        cmp #1
+        bne +
+        ldx scene               ; his last life
+        stx lscene
+        lda overc,x
+        bra _clip
 +       lda #1
-        sta playing
+        jsr lookahead
+        ldx plan
+        bra _dead
+_over   ldx #S_ATTRACT
+_dead   stx lscene
+        lda deadc,x
+_clip   cmp #NCLIPS
+        bcs _x                  ; nothing known
+        sta pend
+        lda #1
+        sta pendv
+_x      rts
+
+; first the starts of that room's deaths, unless we have them
+_pend   ldx lscene
+        cpx #S_ATTRACT          ; the title film leads to the drawbridge
+        bne +
+        ldx #S_INTRO
++       stx t
+        ldy #1
+-       lda bscene,y
+        cmp t
+        beq _have
+        dey
+        bpl -
+        ldy #0                  ; use the set that isn't this room's
+        lda bscene
+        cmp scene
+        bne +
+        iny
++       lda t
+        sta bscene,y
+        lda #0
+        sta bcount,y
+_have   lda bcount,y
+        cmp quickn,x
+        bcs _ring
+        sty bank
+        pha
+        jsr place
+        stx hw+2
+        lda #0
+        sta hw
+        sta hw+1
+        pla
+        ldx t
+        clc
+        adc quickat,x
+        tax
+        lda quicks,x
+        ldx #$43
+        jsr openf
+        lda #2
+        sta lkind
         rts
 
-; ---- call Hyppo; carry set = success
-hdos    sta $d640
-        clv
+; then the clip itself, after the last one in the ring
+_ring   ldx qn
+        lda pend
+        sta qclip,x
+        lda wr
+        sta qpos0,x
+        lda wr+1
+        sta qpos1,x
+        lda wr+2
+        sta qpos2,x
+        lda #0
+        sta qdone,x
+        sta pendv
+        sta tail
+        inc qn
+        lda pend
+        ldx #$43
+        jsr openf
+        lda #1
+        sta lkind
         rts
 
-; ---- read 512 bytes of the file into the ring
-sector  lda #$1a                ; readfile
+; ---- read 512 bytes to attic RAM at the pointer X points to, and step it.
+;      Carry set = end of the file
+sector  phx
+        lda #$1a                ; readfile
         jsr hdos
+        plx
         bcc _end
         cpy #2                  ; a full 512 bytes?
         bne _end
         lda $d689               ; show the SD card's buffer at $FFD6E00, not the
         ora #$80                ; floppy's, which is what BASIC leaves there
         sta $d689
-        lda wr
+        lda 0,x
         sta secdst
-        lda wr+1
+        lda 1,x
         sta secdst+1
-        lda wr+2
+        lda 2,x
         and #$0f
         sta secdst+2
-        lda wr+2
+        lda 2,x
         lsr
         lsr
         lsr
         lsr
         ora #$80
         sta secmb
+        phx
         lda #>seclist
         ldx #<seclist
         jsr dodma
-        lda wr+1
+        plx
+        lda 1,x
         clc
         adc #2
-        sta wr+1
+        sta 1,x
         bcc +
-        lda wr+2
-        inc a
-        and #$7f
-        sta wr+2
-+       lda av+1
+        inc 2,x
         clc
-        adc #2
-        sta av+1
-        bcc +
-        inc av+2
 +       rts
-_end    lda #1
-        sta eof
+_end    sec
         rts
 
 ; ---- carry set if the next packet is completely in memory
-have    lda eof
+have    lda inhead
+        ora cdone
         bne yes
         lda av+2                ; the longest packet is about 70K, so wait for 128K
         cmp #2
@@ -1349,7 +1840,9 @@ skipt   lda #0                  ; t * 64 -> A/X/Y style 24-bit add
         sta rd+1
         lda rd+2
         adc p+2
-        and #$7f
+        ldx inhead
+        bne _inhead             ; (av only counts the ring)
+        and #$3f
         sta rd+2
         lda av
         sec
@@ -1361,6 +1854,8 @@ skipt   lda #0                  ; t * 64 -> A/X/Y style 24-bit add
         lda av+2
         sbc p+2
         sta av+2
+        rts
+_inhead sta rd+2
         rts
 
 ; ---- set DMA source = rd + (t)*64
@@ -1385,8 +1880,10 @@ srcat   lda #0
         sta gsrc+1
         lda rd+2
         adc p+2
-        and #$7f
-        tax
+        ldx inhead
+        bne +
+        and #$3f
++       tax
         and #$0f
         sta gsrc+2
         txa
@@ -1406,6 +1903,76 @@ dodma   ldy #0
         sta $d701
         stx $d705
         rts
+
+; ---- copy gcnt bytes from attic RAM at gsmb/gsrc and step past them. DMA can't
+;      cross a megabyte, so a block that does is copied in two parts
+goa     lda gsrc+2
+        cmp #$0f
+        bne _one
+        lda gsrc
+        clc
+        adc gcnt
+        sta gt
+        lda gsrc+1
+        adc gcnt+1
+        sta gt+1
+        bcc _one
+        ora gt
+        beq _one
+        lda gcnt
+        pha
+        lda gcnt+1
+        pha
+        lda #0                  ; up to the megabyte...
+        sec
+        sbc gsrc
+        sta gcnt
+        lda #0
+        sbc gsrc+1
+        sta gcnt+1
+        jsr _one
+        lda gdst
+        clc
+        adc gcnt
+        sta gdst
+        lda gdst+1
+        adc gcnt+1
+        sta gdst+1
+        bcc +
+        inc gdst+2
++       lda gt                  ; ...then the rest
+        sta gcnt
+        lda gt+1
+        sta gcnt+1
+        jsr _one
+        pla
+        sta gcnt+1
+        pla
+        sta gcnt
+        rts
+_one    jsr go
+        lda gsrc
+        clc
+        adc gcnt
+        sta gsrc
+        lda gsrc+1
+        adc gcnt+1
+        sta gsrc+1
+        bcc _x
+        inc gsrc+2
+        lda gsrc+2
+        cmp #$10
+        bne _x
+        lda #0
+        sta gsrc+2
+        lda gsmb
+        inc a
+        cmp #$84                ; end of the ring?
+        bne +
+        lda #$80
++       sta gsmb
+_x      rts
+gt      .word 0
 
 ; ---- copy one sound block (at rd) into the ring and step past it
 sound   lda #0
@@ -1434,7 +2001,7 @@ sndgo   ldx slot
         txa
         and #SLOTN-1
         sta slot
-        jmp go
+        jmp goa
 
 ; ---- unpack the next packet into chip RAM; carry set = end of film
 prepare lda #0
@@ -1449,47 +2016,31 @@ prepare lda #0
         sta gdst+1
         lda #64
         sta gcnt
-        jsr go
+        jsr goa
         lda HDR
         cmp #$46                ; 'F'
         beq _frame
-        cmp #$50                ; 'P'
-        beq _pad
+        cmp #$54                ; 'T': the rest is in the ring
+        beq _tail
         sec
         rts
-_pad    lda #0                  ; skip to the next megabyte
-        sec
-        sbc rd
-        sta p
-        lda #0
-        sbc rd+1
-        sta p+1
-        lda #$10
-        sbc rd+2
-        and #$0f
-        sta p+2
-        lda av
-        sec
-        sbc p
-        sta av
-        lda av+1
-        sbc p+1
-        sta av+1
-        lda av+2
-        sbc p+2
-        sta av+2
-        lda #0
+_tail   lda topen
+        bne +
+        jsr load                ; (not opened yet)
+        bra _tail
++       lda #0
+        sta inhead
+        lda tpos
         sta rd
+        lda tpos+1
         sta rd+1
-        lda rd+2
-        and #$70
-        clc
-        adc #$10
-        and #$7f
+        lda tpos+2
         sta rd+2
--       jsr have                ; the packet after the padding may not be here yet
-        bcs prepare
-        jsr sector
+        jsr setav
+-       jsr have
+        bcc +
+        jmp prepare
++       jsr load
         bra -
 
 _frame  lda #1                  ; sound for four frames' time
@@ -1511,7 +2062,7 @@ _frame  lda #1                  ; sound for four frames' time
         sta gcnt
         lda #>2000
         sta gcnt+1
-        jsr go
+        jsr goa
         lda half                ; tile numbers -> our half of tile memory
         beq _norel
         lda newscr
@@ -1566,7 +2117,7 @@ _norel
         sta gcnt
         lda #>768
         sta gcnt+1
-        jsr go
+        jsr goa
         lda #0
         sta gdmb
 _nopal  lda HDR+2
@@ -1596,7 +2147,7 @@ _nopal  lda HDR+2
         sta rp+1
         lda #0
         sta gdst+2
-        jsr go
+        jsr goa
         lda HDR+8               ; tiles
         sta t
         lda HDR+9
@@ -1642,17 +2193,7 @@ _run    ldy #0                  ; destination = tile number * 64
         sta gcnt
         lda p+1
         sta gcnt+1
-        jsr go
-        lda gsrc                ; step the source
-        clc
-        adc gcnt
-        sta gsrc
-        lda gsrc+1
-        adc gcnt+1
-        sta gsrc+1
-        lda gsrc+2
-        adc #0
-        sta gsrc+2
+        jsr goa
         lda rp
         clc
         adc #4
@@ -1711,7 +2252,13 @@ irq     pha
         sta $d019
         lda playing
         beq _in
-        lda due
+        lda begun
+        beq _go
+        lda still
+        beq _go
+        dec still               ; time stands still too
+        bra _in
+_go     lda due
         bne _try
         lda acc
         clc
@@ -1737,6 +2284,11 @@ _flip   lda newscr
         lda $d720               ; (re)start the sound with the picture
         bmi +
         lda #$c2                ; on, looping, 8-bit signed
+        sta $d720
+        sta $d740
++       lda still
+        beq +
+        lda #$42                ; no sound until it moves
         sta $d720
         sta $d740
 +       lda #0

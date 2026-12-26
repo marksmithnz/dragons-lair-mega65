@@ -23,6 +23,16 @@ def compile(d):
 def disc_order(d):
     first = lambda k: min(q['start'] for n, q in d['scenes'][k].items() if q['start'] and not q['kills'] and n not in ('start_dead', 'game_over'))
     return sorted((k for k in d['scenes'] if k not in ('attract_mode', 'introduction', 'vestibule', 'falling_platform_short')), key=first)
+def first(g, room, key):      # the first clip played by one of a room's entrances, 255 if there's none
+    i = g['num'].get((room, key))
+    if i is None: return 255
+    while g['S'][i]['clip'] == 255: assert g['S'][i]['when'] == 0; i = g['S'][i]['next']
+    return g['S'][i]['clip']
+def quick_clips(g):           # clips a room can jump to at any moment: its deaths, mostly. Their starts are kept in memory
+    r = {k: set() for k in g['ids']}
+    for q, (k, n) in zip(g['S'], g['seqs']):
+        if k != 'attract_mode' and q['clip'] != 255 and q['clip'] not in [first(g, k, e) for e in ('start_alive', 'start_dead', 'game_over')]: r[k].add(q['clip'])
+    return r
 def main():
     d = json.load(open(sys.argv[1])); g = compile(d); o = ["; made by gamedata.py from clips.json, which is adapted from DirkSimple's Dragon's Lair script (see CREDITS.md)"]
     def tab(name, v, op='.byte', n=16):
@@ -38,6 +48,32 @@ def main():
     tab('rows', sum(g['rows'], []), n=3)
     # the order the rooms lie on the disc. The short falling platform is the same footage as the long one, so it's left out
     tab('discseq', (g['ids'][k] for k in disc_order(d)))
+    # for reading ahead: each room's first clips, what follows each clip when all goes well, and its quick clips
+    S, st = g['S'], g['start']; quick = quick_clips(g); Q = set().union(*quick.values())
+    ent = lambda key, k: first(g, k, key)
+    tab('alivec', (ent('start_alive', k) for k in g['ids'])); tab('deadc', (ent('start_dead', k) for k in g['ids'])); tab('overc', (ent('game_over', k) for k in g['ids']))
+    def follow(c):
+        seen = set(); go = [i for i, q in enumerate(S) if q['clip'] == c]; good = set(); end = False
+        while go:
+            i = go.pop(); q = S[i]
+            if i in seen: continue
+            seen.add(i)
+            for n in [q['next']]+[a[3] for a in g['A'][q['first']:q['first']+q['n']]]:
+                if n == 0xFFFF: end |= not q['flags'] & 128
+                elif S[n]['clip'] == 255: go.append(n)
+                elif S[n]['clip'] != c: good.add(S[n]['clip'])
+        if any(S[i]['flags'] & 0x20 for i in seen): return 253  # game over: nothing
+        att = any(g['seqs'][i][0] == 'attract_mode' for i in seen)
+        if end and not att: return 255                  # the room is over
+        good -= Q
+        return good.pop() if len(good) == 1 else 254 if good else 253      # 254 = the room's first clip
+    tab('nextc', (follow(c) for c in range(len(st))))
+    tab('quickc', (int(c in Q) for c in range(len(st))))
+    D = []; F = []; N = []
+    for k in g['ids']:
+        v = sorted(quick[k]); assert len(v) <= 8, k
+        F.append(len(D)); N.append(len(v)); D += v
+    tab('quickat', F); tab('quickn', N); tab('quicks', D)
     o.append('; 10 bytes each: clip (255 = keep playing), flags, timeout, next, points, action count, first action\nseqtab')
     for i, (q, n) in enumerate(zip(g['S'], g['seqs'])):
         o.append(f"        .byte {q['clip']},{q['flags']}\n        .word {q['when']},{q['next']}\n        .byte {q['pts']},{q['n']}\n        .word acttab+{q['first']*8} ; {i} {n[0]}/{n[1]}")

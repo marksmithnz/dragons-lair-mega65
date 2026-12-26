@@ -1,16 +1,19 @@
 # DLV stream format
 
-All packets start on a 64-byte boundary and never cross a megabyte. Numbers are little-endian.
+There are two kinds of file. `C?????.DLV` is a clip, named after its laserdisc frame number. Clips that a room can jump to at any moment, which are
+mostly deaths, are cut in two: the `C` file holds the first 256K at most, and `T?????.DLV` the rest.
 
-File header, 64 bytes: `DLV2`, frame count (2), sound samples per frame (2).
+All packets start on a 64-byte boundary. Numbers are little-endian. Files are padded to a multiple of 512 bytes, a sector.
+
+A `C` file starts with a header, 64 bytes: `DLV2`, frame count (2), sound samples per frame (2).
 Then four 960-byte sound blocks (920 samples used), for frames 0-3.
 
-Then packets:
+Then packets. A `T` file has only these:
 
 | Type | Meaning |
 |---|---|
 | `F` ($46) | a frame |
-| `P` ($50) | padding: skip to the next megabyte |
+| `T` ($54) | the clip carries on in the `T` file |
 | `E` ($45) | end of film |
 
 Frame packet:
@@ -27,3 +30,13 @@ Frame packet:
 A tile number is its chip RAM address / 64. The encoder decides where every tile goes, and never overwrites one that
 is on screen. Tiles use $10000-$37FFF, except $1F7C0-$1FFFF. The player adds $28000 for every second clip, so the first
 frame of a clip never disturbs the picture before it. Palette entry 254 is white and 255 is red in every palette.
+
+The encoder's own output, before `split.py`, isn't cut in two, and has one more type of packet: `P` ($50) skips to the next megabyte.
+
+## How the game keeps them in memory
+
+| Attic RAM | Contents |
+|---|---|
+| $8000000-$83FFFFF | a ring: the rest of this clip, then the clip that should come next |
+| $8400000-$85FFFFF | the `C` files of one room's cut clips, 256K each |
+| $8600000-$87FFFFF | the same for another room, so this room and the next are both ready |

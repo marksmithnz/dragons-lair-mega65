@@ -39,7 +39,7 @@ Room order, "as the European arcade version is said to have done", rests on seco
 
 ## Written for this project
 
-The game program, clip player, video format, compressor and other tools, hint arrows, beeps and documentation were written for this
+The game program, clip player, SD card speed test, video format, compressor and other tools, hint arrows, beeps and documentation were written for this
 project in December 2026 by **Claude**, Anthropic's AI model, with **[marksmithnz](https://github.com/marksmithnz)**, whose idea it was. He set the
 direction, supplied the material and play-tested it. No code was copied from Daphne, from the arcade ROMs or from other MEGA65 programs.
 

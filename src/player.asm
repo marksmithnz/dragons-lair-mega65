@@ -3,7 +3,8 @@
 ;
 ;   64tass --cbm-prg -a src/player.asm -o sdcard/DLPLAY.PRG
 ;
-; Plays the C?????.DLV files one after another. Each is streamed from the SD
+; Plays the C?????.DLV files one after another, each followed by its T?????.DLV
+; if it has one. Each is streamed from the SD
 ; card into an 8MB ring in Attic RAM. For each frame the player DMAs the new
 ; 8x8 tiles and a new tile map into chip RAM, then an interrupt switches the
 ; screen to the new map. The CPU never touches a pixel.
@@ -265,7 +266,13 @@ _less   pla
         sta $d74c
         cli
 
-        lda #>fname             ; open the file (Hyppo SD card calls)
+        lda #$43
+        sta fname
+        jsr openf
+        jmp prefill
+
+; ---- open the file called fname (Hyppo SD card calls)
+openf   lda #>fname
         tay
         ldx #0
         lda #$2e                ; setname
@@ -276,7 +283,8 @@ _less   pla
         bcc nofile
         lda #$18                ; openfile
         jsr hdos
-        bcs prefill
+        bcc nofile
+        rts
 nofile  lda #0                  ; palette entry 0 = red: file not found
         sta $d120
         lda #$0f
@@ -545,6 +553,76 @@ dodma   ldy #0
         stx $d705
         rts
 
+; ---- copy gcnt bytes from attic RAM at gsmb/gsrc and step past them. DMA can't
+;      cross a megabyte, so a block that does is copied in two parts
+goa     lda gsrc+2
+        cmp #$0f
+        bne _one
+        lda gsrc
+        clc
+        adc gcnt
+        sta gt
+        lda gsrc+1
+        adc gcnt+1
+        sta gt+1
+        bcc _one
+        ora gt
+        beq _one
+        lda gcnt
+        pha
+        lda gcnt+1
+        pha
+        lda #0                  ; up to the megabyte...
+        sec
+        sbc gsrc
+        sta gcnt
+        lda #0
+        sbc gsrc+1
+        sta gcnt+1
+        jsr _one
+        lda gdst
+        clc
+        adc gcnt
+        sta gdst
+        lda gdst+1
+        adc gcnt+1
+        sta gdst+1
+        bcc +
+        inc gdst+2
++       lda gt                  ; ...then the rest
+        sta gcnt
+        lda gt+1
+        sta gcnt+1
+        jsr _one
+        pla
+        sta gcnt+1
+        pla
+        sta gcnt
+        rts
+_one    jsr go
+        lda gsrc
+        clc
+        adc gcnt
+        sta gsrc
+        lda gsrc+1
+        adc gcnt+1
+        sta gsrc+1
+        bcc _x
+        inc gsrc+2
+        lda gsrc+2
+        cmp #$10
+        bne _x
+        lda #0
+        sta gsrc+2
+        lda gsmb
+        inc a
+        cmp #$88                ; end of the ring?
+        bne +
+        lda #$80
++       sta gsmb
+_x      rts
+gt      .word 0
+
 ; ---- copy one sound block (at rd) into the ring and step past it
 sound   lda #0
         sta t
@@ -572,7 +650,7 @@ sndgo   ldx slot
         txa
         and #SLOTN-1
         sta slot
-        jmp go
+        jmp goa
 
 ; ---- unpack the next packet into chip RAM; carry set = end of film
 prepare lda #0
@@ -587,47 +665,38 @@ prepare lda #0
         sta gdst+1
         lda #64
         sta gcnt
-        jsr go
+        jsr goa
         lda HDR
         cmp #$46                ; 'F'
         beq _frame
-        cmp #$50                ; 'P'
-        beq _pad
+        cmp #$54                ; 'T': carry on in the T file
+        beq _tail
         sec
         rts
-_pad    lda #0                  ; skip to the next megabyte
-        sec
-        sbc rd
-        sta p
-        lda #0
-        sbc rd+1
-        sta p+1
-        lda #$10
-        sbc rd+2
-        and #$0f
-        sta p+2
-        lda av
-        sec
-        sbc p
-        sta av
-        lda av+1
-        sbc p+1
-        sta av+1
-        lda av+2
-        sbc p+2
-        sta av+2
-        lda #0
-        sta rd
-        sta rd+1
-        lda rd+2
-        and #$70
-        clc
-        adc #$10
-        and #$7f
-        sta rd+2
--       jsr have                ; the packet after the padding may not be here yet
-        bcs prepare
+_tail   lda eof                 ; (read the end of this one first)
+        bne +
         jsr sector
+        bra _tail
++       lda wr                  ; drop what's left of it
+        sta rd
+        lda wr+1
+        sta rd+1
+        lda wr+2
+        sta rd+2
+        lda #0
+        sta av
+        sta av+1
+        sta av+2
+        sta eof
+        lda #$22                ; close it
+        jsr hdos
+        lda #$54
+        sta fname
+        jsr openf
+-       jsr have
+        bcc +
+        jmp prepare
++       jsr sector
         bra -
 
 _frame  lda #1                  ; sound for four frames' time
@@ -649,7 +718,7 @@ _frame  lda #1                  ; sound for four frames' time
         sta gcnt
         lda #>2000
         sta gcnt+1
-        jsr go
+        jsr goa
         lda half                ; tile numbers -> our half of tile memory
         beq _norel
         lda newscr
@@ -718,7 +787,7 @@ _noinfo
         sta gcnt
         lda #>768
         sta gcnt+1
-        jsr go
+        jsr goa
         lda #0
         sta gdmb
 _nopal  lda HDR+2
@@ -748,7 +817,7 @@ _nopal  lda HDR+2
         sta rp+1
         lda #0
         sta gdst+2
-        jsr go
+        jsr goa
         lda HDR+8               ; tiles
         sta t
         lda HDR+9
@@ -794,17 +863,7 @@ _run    ldy #0                  ; destination = tile number * 64
         sta gcnt
         lda p+1
         sta gcnt+1
-        jsr go
-        lda gsrc                ; step the source
-        clc
-        adc gcnt
-        sta gsrc
-        lda gsrc+1
-        adc gcnt+1
-        sta gsrc+1
-        lda gsrc+2
-        adc #0
-        sta gsrc+2
+        jsr goa
         lda rp
         clc
         adc #4

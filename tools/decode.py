@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Decode a .DLV file the way the MEGA65 does, for checking: decode.py C03561.DLV out.mp4"""
-import struct, subprocess, sys
+import os, struct, subprocess, sys
 import numpy as np
 def frames(path):
     b = open(path, 'rb').read(); assert b[:4] == b'DLV2', path
     mem = np.zeros((0x1800, 64), np.uint8); pal = None; o = 64+4*960; shown = None
     while b[o:o+1] != b'E':
+        if b[o:o+1] == b'T':                    # the rest is in the T file
+            d, f = os.path.split(path); b = open(os.path.join(d, 'T'+f[1:]), 'rb').read(); o = 0; continue
         if b[o:o+1] == b'P': o = (o//2**20+1)*2**20; continue
         assert b[o:o+1] == b'F', (path, o)
-        new, nr, ln, po, to = b[o+1], *struct.unpack('<4H', b[o+2:o+10]); assert o//2**20 == (o+ln*64-1)//2**20
+        new, nr, ln, po, to = b[o+1], *struct.unpack('<4H', b[o+2:o+10])
         mp = np.frombuffer(b, '<u2', 1000, o+1024); q = o+to*64
         used = set() if shown is None else set(shown.tolist())
         for a, c in struct.iter_unpack('<HH', b[o+3072:o+3072+nr*4]):

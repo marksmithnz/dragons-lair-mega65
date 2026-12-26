@@ -3,10 +3,10 @@
 
   python3 tools/make_clips.py lair.m2v lair.ogg
 
-Fills the sdcard folder with 252 .DLV files, about 1.3 GB. Needs about 2 GB more for working files, in the work folder,
+Fills the sdcard folder with 389 .DLV files, about 1.3 GB. Needs about 3.5 GB more for working files, in the work folder,
 which you can delete afterwards. If it is stopped, run it again and it carries on. Needs ffmpeg, gcc and Python 3 with numpy and opencv.
 """
-import argparse, json, os, subprocess, sys
+import argparse, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 FRAMES = 31800            # nothing after this is used
 def run(*a): print('>', ' '.join(a), flush=True); subprocess.run(a, check=True)
@@ -27,8 +27,8 @@ def main():
     make(film, 'ffmpeg', '-v', 'error', '-stats', '-y', '-i', o.video, '-vf', 'scale=320:200:flags=area', '-pix_fmt', 'yuv444p',
          '-frames:v', str(FRAMES), '-c:v', 'ffv1', '-g', '1', '-slices', '4')
     clips = os.path.join(HERE, 'clips.json')
-    run(sys.executable, os.path.join(HERE, 'encode.py'), '--video', film, '--audio', snd, '--clips', clips, '--out', o.out,
+    raw = os.path.join(o.work, 'clips')
+    run(sys.executable, os.path.join(HERE, 'encode.py'), '--video', film, '--audio', snd, '--clips', clips, '--out', raw,
         '--jobs', str(o.jobs), '--tol', str(o.tol), *(['--only', o.only] if o.only else []))
-    n = sum(os.path.exists(os.path.join(o.out, f"C{c['start']:05d}.DLV")) for c in json.load(open(clips))['clips'])
-    print(n, 'of 252 clips are in', o.out)
+    run(sys.executable, os.path.join(HERE, 'split.py'), clips, raw, o.out)
 if __name__ == '__main__': main()

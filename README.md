@@ -18,7 +18,7 @@ once, beforehand, to compress the video.
 The arrows and swords are the optional hints. The game was playing itself here, which is why it says AUTO.
 
 **Status:** the whole game can be played from start to finish in the Xemu emulator. **It has not been tried on a real MEGA65 yet.**
-If you try it, please open an issue and say how it went.
+If you try it, please open an issue and say how it went. There's a [speed test](#check-the-cards-speed-first) to try first.
 
 **The film is not included**, apart from the pictures and short recording above. This repository holds the program, the tools and the documentation. Dragon's Lair is
 copyrighted, so you need your own copy of the video, which the tools turn into files for the MEGA65. Please don't share
@@ -31,7 +31,7 @@ See [CREDITS.md](CREDITS.md) for where everything came from and who made it.
 
 - The Dragon's Lair video and sound, laid out as for the Daphne emulator: `lair.m2v` and `lair.ogg`
 - A PC with Python 3, ffmpeg and gcc, for the one-off conversion
-- About 1.3 GB of space for the finished clips, and 2 GB more while converting
+- About 1.3 GB of space for the finished clips, and 3.5 GB more while converting
 - Either Xemu and a MEGA65 ROM file, or a MEGA65
 
 ## Step 1: get this repository
@@ -51,8 +51,11 @@ work there. Your C: drive appears as `/mnt/c`.
     sudo apt install python3-numpy python3-opencv ffmpeg gcc
     python3 tools/make_clips.py /path/to/lair.m2v /path/to/lair.ogg
 
-It fills the `sdcard` folder with 252 files named `C?????.DLV`. Expect it to take several minutes or more, depending on the PC.
+It fills the `sdcard` folder with 389 `.DLV` files: 252 named `C?????.DLV`, and 137 named `T?????.DLV`. Expect it to take several minutes or more, depending on the PC.
 If it is stopped, run it again and it carries on. Afterwards you can delete the `work` folder.
+
+If you made clips with the first version of this project, you don't need to convert the film again. Move them to another folder, then run
+`python3 tools/split.py tools/clips.json THAT_FOLDER sdcard`.
 
 **Your video must match.** The clips are cut by frame number, so the video has to have the same frames as the one used here:
 23.976 frames a second, 640x480, with its first frame being laserdisc frame 151. That is the video whose Daphne frame file
@@ -83,13 +86,31 @@ In Xemu, the numeric keypad is a joystick: 8, 2, 4 and 6 to move, 5 to fire.
 
 ## Step 3b: play it on a real MEGA65 (not tested yet)
 
-You need a microSD card that the MEGA65 has prepared, with at least 1.5 GB free. A fast one will help.
+You need a fast microSD card that the MEGA65 has prepared, with at least 1.5 GB free.
+
+### Check the card's speed first
+
+This saves copying 1.3 GB to a card that's too slow. Once the card is prepared (step 1 below), copy just `DLSPEED.PRG` and `SPEED.DAT` to it. They're in the
+`sdcard` folder. On the MEGA65, type:
+
+    DLOAD "DLSPEED.PRG",U12
+    RUN
+
+It reads 4 MB the way the game does, and tells you the speed:
+
+| Speed | What to expect |
+|---|---|
+| 1,450 KB a second or more | fast enough |
+| 1,200 to 1,450 | short pauses in the busiest scenes |
+| less | frequent pauses |
+
+### Set it up
 
 1. **Prepare the card**, if it isn't already the one your MEGA65 uses. Put it in the external slot on the back. Hold **Alt** while
    switching on, choose **SDCard FDisk+Format Utility**, and pick the external slot. **This erases the card.** Use this utility
    rather than formatting the card on a PC. Let it put the system files on. While a card is in the external slot, the MEGA65 ignores the internal one, so the
    new card also needs a ROM file (`MEGA65.ROM`).
-2. **Copy the files.** Switch the MEGA65 off, move the card to a PC's card reader, and copy `DLGAME.PRG` and all 252 `C?????.DLV` files to
+2. **Copy the files.** Switch the MEGA65 off, move the card to a PC's card reader, and copy `DLGAME.PRG` and all 389 `.DLV` files to
    the top level of the card, not into a folder. Keep the names as they are. You can also send files over the network with M65Connect or
    `mega65_ftp`, but 1.3 GB may take a long time.
 3. **Eject the card properly**, put it back in the MEGA65 and switch on.
@@ -104,15 +125,15 @@ You need a microSD card that the MEGA65 has prepared, with at least 1.5 GB free.
 A joystick works in either port.
 
 What it relies on: the MEGA65's 8 MB of Attic RAM, and a card that can keep up. On average the clips need about 1,100 KB a second,
-and the busiest second needs about 1,600 KB. Nobody has checked yet whether real cards manage that.
+and the busiest second about 1,600 KB. The game reads ahead to even that out. Nobody has checked yet whether real cards manage it.
 
 | If you see | It means |
 |---|---|
 | Red flashes in the border | A picture wasn't ready in time: the card is too slow. Try a newer card, or one freshly formatted so the files aren't in pieces |
-| A solid red screen | A clip wasn't found. Check that all 252 are at the top level of the card |
+| A solid red screen | A clip wasn't found. Check that all 389 `.DLV` files are at the top level of the card |
 | `FILE NOT FOUND` from `DLOAD` | `DLGAME.PRG` isn't at the top level, or its name changed |
 
-If the card is too slow, `make_clips.py` with `--tol 4.5` makes smaller, blockier clips. Delete the old ones first.
+If the card is too slow, `make_clips.py` with `--tol 4.5` makes smaller, blockier clips. Delete the `work/clips` folder first.
 
 ## Playing
 
@@ -141,6 +162,8 @@ clip, down/up for ten at a time, R to replay, Space to hide the clip number.
   rooms you died in come back before the dragon's lair.
 - The arcade cut many **death scenes** short. Here they play to their end, followed by about a second's pause before Dirk comes back, much as
   when a laserdisc player had to find the next scene.
+- Each new room stands still for a second before the action starts, so you can see what's there. Moves don't count until it comes to life.
+  To change how long, edit `LOOK` in `src/game.asm` and rebuild the game.
 - The hints, the self-playing mode and endless lives are extras.
 
 ## Is this the arcade machine's code?
@@ -156,7 +179,11 @@ Enhancement ROM. A disassembly published by others years ago was consulted to un
 
 The PC does the hard work. It cuts each picture into 1,000 tiles of 8x8 pixels, finds which are already in the MEGA65's memory,
 and stores only the new ones, with a map saying which tile goes where. The MEGA65 copies the new tiles into place with its DMA
-hardware and switches to the new map. The processor never handles a pixel. [FORMAT.md](FORMAT.md) describes the files.
+hardware and switches to the new map. The processor never handles a pixel. 
+
+That leaves nearly all its time for reading ahead. Half of the 8 MB of Attic RAM holds the rest of the current clip, followed by the start of the next room.
+The other half holds the opening of every death in this room and the next, so that a death can start at once, whichever it is. If the game guessed
+wrong, for example when you press Start, there's a short pause while it opens the right clip. [FORMAT.md](FORMAT.md) describes the files.
 
 ## Changing or rebuilding it
 
@@ -164,14 +191,17 @@ You need the [64tass](https://tass64.sourceforge.net/) assembler:
 
     64tass --cbm-prg -a src/game.asm -o sdcard/DLGAME.PRG
     64tass --cbm-prg -a src/player.asm -o sdcard/DLPLAY.PRG
+    64tass --cbm-prg -a src/speed.asm -o sdcard/DLSPEED.PRG
 
 | File | What it is |
 |---|---|
 | `src/game.asm` | the game |
 | `src/player.asm` | the clip player |
+| `src/speed.asm` | the SD card speed test. `sdcard/SPEED.DAT`, which it reads, is 4 MB of zeros |
 | `src/gamedata.inc`, `clips.inc`, `arrows.inc` | tables made by the tools |
 | `tools/make_clips.py` | runs the whole conversion |
 | `tools/encode.py`, `match.c` | the video compressor |
+| `tools/split.py` | arranges the clips so the game can read ahead |
 | `tools/decode.py` | turns a clip back into a normal video, to check it |
 | `tools/scenes.py` | works out the clips, moves and timings from DirkSimple's `game.lua`. Needs `lupa` |
 | `tools/clips.json` | its result |
@@ -190,10 +220,17 @@ numbers for the clip player, and needs changing by hand if clips are added or re
 
 Tested, all in Xemu with ROM 920423:
 
-- The self-playing mode gets through all 37 rooms in disc order, with every picture on time. This run used small stand-in clips.
-- Over 100 deaths, in both room orders, lead back to the right place. Also with stand-in clips.
-- With the real video: the opening, the drawbridge, the first rooms and several deaths.
-- All 252 real clips decode correctly on a PC.
+- The self-playing mode gets through all 37 rooms in disc order.
+- About 130 deaths, in both room orders, lead back to the right place.
+- With the real video, the screen matches the original clips pixel for pixel in the nine rooms checked. The two tests above used stand-in clips
+  of the same size as the real ones.
+- Slower SD cards, using a copy of Xemu changed to slow its reading down. This is how long the game spent waiting for pictures, playing itself
+  through to the dragon's lair, which takes about ten minutes. The speeds are what `DLSPEED` reports:
+
+  | Card | Waiting |
+  |---|---|
+  | 1,460 KB a second | none |
+  | 1,210 KB a second | 9 seconds |
 
 Not tested:
 
