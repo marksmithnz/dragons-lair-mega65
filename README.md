@@ -44,8 +44,8 @@ There are three steps: download this, make the video clips on a PC, and then eit
 
 **On Windows:** drag the zip file onto `make-clips.bat`. Or put the zip in the same folder and double-click `make-clips.bat`.
 
-The first time, it downloads the Python packages that it needs. After that it unpacks the video, shrinks it and cuts it into clips. Allow 15 minutes on a
-fast PC and half an hour or more on a slow one. If you stop it, run it again and it carries on. It deletes its big working files when it's done.
+The first time, it downloads the Python packages that it needs. After that it unpacks the video, shrinks it and cuts it into clips. It took about 10 minutes
+on a Windows laptop, and will take longer on a slower PC. If you stop it, run it again and it carries on. It deletes its big working files when it's done.
 
 **On Linux or a Mac** (not tested on a Mac), with a C compiler installed:
 
@@ -212,7 +212,11 @@ numbers for the clip player, and needs changing by hand if clips are added or re
 
 ## What has and hasn't been tested
 
-Tested, all in Xemu with ROM 920423:
+Tested:
+
+- Making the clips on Windows with `make-clips.bat`, from the real video.
+
+Tested in Xemu with ROM 920423:
 
 - Started from the disk image, with the clips in their folder, the self-playing mode gets through all 37 rooms in disc order.
 - About 130 deaths, in both room orders, lead back to the right place.
@@ -230,7 +234,6 @@ Not tested:
 
 - A real MEGA65, or how fast a real SD card is
 - NTSC, beyond a brief look at an early version
-- Making the clips on Windows itself. It was tested with Windows versions of everything, but under Wine on Linux
 - Making the clips on a Mac, or with any other copy of the video
 
 ## Licence
