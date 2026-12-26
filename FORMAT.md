@@ -2,6 +2,7 @@
 
 There are two kinds of file. `C?????.DLV` is a clip, named after its laserdisc frame number. Clips that a room can jump to at any moment, which are
 mostly deaths, are cut in two: the `C` file holds the first 256K at most, and `T?????.DLV` the rest.
+The game looks for them in the folder `DLAIR` at the top level of the SD card, or at the top level itself if there's no such folder.
 
 All packets start on a 64-byte boundary. Numbers are little-endian. Files are padded to a multiple of 512 bytes, a sector.
 

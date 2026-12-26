@@ -15,12 +15,16 @@
 *.BIN
 *.zip
 *.d81
+*.D81
+!sdcard/DLAIR.D81
 # Working files
 _to_delete/
 work/
+build/
 __pycache__/
 *.so
 *.dll
+!tools/match.dll
 *.tmp
 
 # The short demo recording is the one exception

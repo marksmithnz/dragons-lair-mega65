@@ -7,4 +7,9 @@ if not exist "%XEMU%" (
   pause
   exit /b 1
 )
-start "" "%XEMU%" -hdosvirt -hdosdir "%~dp0sdcard" -prg "%~dp0sdcard\DLGAME.PRG"
+if not exist "%~dp0sdcard\DLAIR\C00319.DLV" (
+  echo The video clips are missing. Run make-clips.bat first: see README.md
+  pause
+  exit /b 1
+)
+start "" "%XEMU%" -hdosvirt -hdosdir "%~dp0sdcard" -8 "%~dp0sdcard\DLAIR.D81"

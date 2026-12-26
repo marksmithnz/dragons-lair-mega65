@@ -55,7 +55,7 @@ timings and laserdisc frame numbers.
 - **[Daphne](http://www.daphne-emu.com)**, by Matt Ownby and contributors: the laserdisc arcade emulator whose video layout this project uses
 - **[Dragon's Lair Project](https://www.dragons-lair-project.com)**, by Jeff Kinder and Dave Hallock
 - **[64tass](https://tass64.sourceforge.net/)**, by soci/singular: the assembler
-- **[ffmpeg](https://ffmpeg.org)**, **[Python](https://www.python.org)**, **[NumPy](https://numpy.org)**, **[OpenCV](https://opencv.org)**, **[lupa](https://github.com/scoder/lupa)**, **gcc**: the conversion tools
+- **[ffmpeg](https://ffmpeg.org)**, **[imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg)**, **[Python](https://www.python.org)**, **[NumPy](https://numpy.org)**, **[OpenCV](https://opencv.org)**, **[lupa](https://github.com/scoder/lupa)**, **gcc** and **MinGW-w64**: the conversion tools. None of them are included
 - [Dan Sanderson's MEGA65 Welcome Guide](https://dansanderson.com/mega65/welcome/): the SD-card instructions in the README follow it
 
 ## Licences

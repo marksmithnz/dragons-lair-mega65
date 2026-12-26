@@ -1,7 +1,7 @@
 ; ---------------------------------------------------------------------------
 ; Dragon's Lair clip player for the MEGA65 (64tass)
 ;
-;   64tass --cbm-prg -a src/player.asm -o sdcard/DLPLAY.PRG
+;   64tass --cbm-prg -a src/player.asm -o build/DLPLAY.PRG
 ;
 ; Plays the C?????.DLV files one after another, each followed by its T?????.DLV
 ; if it has one. Each is streamed from the SD
@@ -155,6 +155,7 @@ start   sei
         sta palnow
         #dma 3, 0, $ff80000, 2000               ; attribute RAM = 0
         #dma 3, 0, SCR0, 4096                   ; black until the first frame
+        jsr clipdir
         lda #$02                ; let us use the ROM's memory for tiles
         sta $d641
         clv
@@ -401,6 +402,38 @@ _back1  txa
 _set    sta want
         sec
         rts
+
+; ---- the clips are in the folder DLAIR at the top level of the SD card. If there's
+;      no such folder, look for them at the top level
+clipdir lda #$04                ; which SD card partition is in use?
+        jsr hdos
+        tax
+        lda #$3c                ; go to its top level
+        jsr hdos
+        ldx #foldend-folder-1   ; (names have to start on a page of their own)
+-       lda folder,x
+        sta fname,x
+        dex
+        bpl -
+        lda #>fname
+        tay
+        ldx #0
+        lda #$2e                ; setname
+        jsr hdos
+        lda #$34                ; findfile
+        jsr hdos
+        bcc +
+        lda #$0c                ; chdir
+        jsr hdos
++       ldx #foldend-folder-1   ; the buffer is for clips' names from now on
+-       lda clipnam,x
+        sta fname,x
+        dex
+        bpl -
+        rts
+folder  .text "dlair",0,"     "
+foldend
+clipnam .text "c00000.dlv",0
 
 ; ---- call Hyppo; carry set = success
 hdos    sta $d640

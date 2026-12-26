@@ -1,14 +1,15 @@
 ; ---------------------------------------------------------------------------
 ; SD card speed test for Dragon's Lair on the MEGA65 (64tass)
 ;
-;   64tass --cbm-prg -a src/speed.asm -o sdcard/DLSPEED.PRG
+;   64tass --cbm-prg -a src/speed.asm -o build/DLSPEED.PRG
 ;
-; Reads SPEED.DAT, 4 megabytes of nothing, the same way as the game reads its
-; clips, and works out how many kilobytes a second that was.
+; Reads the disk image it came on, DLAIR.D81, from the SD card five times, the
+; same way as the game reads its clips, and works out how fast that was.
 ; ---------------------------------------------------------------------------
         .cpu "4510"
 CHROUT  = $ffd2
-KB      = 4096                  ; size of SPEED.DAT
+TIMES   = 5
+KB      = 800*TIMES             ; a disk image is 800K
 GOOD    = 1450                  ; the game never had to wait on a card this fast in tests...
 FAIR    = 1200                  ; ...and not often on one like this
 
@@ -31,7 +32,23 @@ start   ldx #<hello
         sei
         lda $d689
         sta olds
-        lda #$22                ; close all files
+        lda #$04                ; go to the top level of the SD card
+        jsr hdos
+        tax
+        lda #$3c
+        jsr hdos
+        lda #0
+        sta frames
+        sta frames+1
+        sta count
+        sta count+1
+        sta dst
+        sta dst+1
+        lda #$80
+        sta dstmb
+        lda #TIMES
+        sta left
+_open   lda #$22                ; close all files
         jsr hdos
         ldy #>fname
         ldx #<fname
@@ -49,16 +66,7 @@ _none   cli
         ldy #>nofile
         jmp print
 
-_go     lda #0
-        sta frames
-        sta frames+1
-        sta count
-        sta count+1
-        sta dst
-        sta dst+1
-        lda #$80
-        sta dstmb
-        lda $d7fa               ; start on a fresh screen refresh
+_go     lda $d7fa               ; start on a fresh screen refresh
 -       cmp $d7fa
         beq -
         lda $d7fa
@@ -101,15 +109,20 @@ _read   lda #$1a                ; readfile
 +       lda $d7fa
         sta last
         bra _read
-_done   lda #$22
+_done   dec left
+        bne _open
+        lda #$22
         jsr hdos
         lda olds
         sta $d689
         cli
-        lda count+1             ; all 8192 sectors?
+        lda count               ; was it all there?
+        cmp #<(KB*2)
+        bne _bad
+        lda count+1
         cmp #>(KB*2)
         beq +
-        ldx #<nofile
+_bad        ldx #<nofile
         ldy #>nofile
         jmp print
 +
@@ -240,6 +253,7 @@ tenhi   .byte >10000,>1000,0,0,0
 olds    .byte 0
 last    .byte 0
 lead    .byte 0
+left    .byte 0
 frames  .word 0
 count   .word 0
 n       .byte 0,0,0
@@ -248,7 +262,7 @@ tmp     .word 0
 kept    .word 0
 ; (lower case here comes out as capitals)
 hello   .byte $0d
-        .text "dragon's lair sd card test",$0d,"reading 4 megabytes...",$0d,0
+        .text "dragon's lair sd card test",$0d,"one moment...",$0d,0
 speed   .byte $0d
         .text "speed: ",0
 unit    .text " kb a second",$0d,$0d,0
@@ -256,6 +270,6 @@ tgood   .text "fast enough. enjoy the game!",$0d,0
 tfair   .text "just about. the busiest scenes may",$0d,"pause now and then.",$0d,0
 tslow   .text "too slow: expect pauses. try a faster",$0d,"card, or smaller clips (see the readme).",$0d,0
 nofile  .byte $0d
-        .text "speed.dat wasn't found, or isn't right.",$0d,"copy it to the top level of the sd card.",$0d,0
+        .text "dlair.d81 wasn't found on the sd card.",$0d,"copy it to the top level of the sd card.",$0d,0
         .align 256              ; (the system wants file names at the start of a page)
-fname   .text "speed.dat",0
+fname   .text "dlair.d81",0

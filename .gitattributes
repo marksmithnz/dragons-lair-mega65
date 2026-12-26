@@ -4,4 +4,5 @@
 *.mp4 binary
 *.gif binary
 *.png binary
-*.DAT binary
+*.D81 binary
+*.dll binary

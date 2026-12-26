@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """Compress Dragon's Lair for the MEGA65 tile player. Runs once, on the PC: one .DLV file per clip.
 
-  gcc -O3 -march=native -shared -fPIC -o match.so match.c      (match.dll on Windows)
-  ffmpeg -i lair.m2v -vf scale=320:200:flags=area -pix_fmt yuv444p -c:v ffv1 -g 1 all.mkv
-  ffmpeg -i lair.ogg -ac 1 -ar 22058 -f s16le all.pcm
-  encode.py --video all.mkv --audio all.pcm --clips clips.json --out sdcard [--only 3561,3693]
+make_clips.py runs this for you, and shows how.
 
 clips.json comes from scenes.py. Files are named after their laserdisc frame: C03561.DLV. Finished files are skipped,
 so a stopped run can be restarted. Needs Python 3 with numpy and opencv-python, plus ffmpeg on the PATH.
 The file format is described in FORMAT.md.
 """
-import argparse, ctypes, json, multiprocessing, multiprocessing.pool, os, subprocess, sys
+import argparse, ctypes, json, multiprocessing, multiprocessing.pool, os, re, subprocess, sys
 import numpy as np, cv2
 
 FPS = 24000/1001
@@ -23,18 +20,22 @@ OFFSET = 151              # laserdisc frame number of the video's first frame
 SLOTS = np.array([a for a in range(0x400, 0xE00) if not 0x7DF <= a < 0x800])
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-def read_video(path, first, n):
-    p = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '1', '-ss', f'{max(0, first-.5)/FPS:.5f}', '-i', path, '-frames:v', str(n),
-        '-vsync', 'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+FFMPEG = os.environ.get('FFMPEG', 'ffmpeg')
+def passthrough():        # ffmpeg's way of saying "every frame once" changed its name
+    v = re.search(r'version n?(\d+)', subprocess.run([FFMPEG, '-version'], stdout=subprocess.PIPE).stdout.decode('utf-8', 'replace'))
+    return '-vsync' if v and int(v[1]) < 6 else '-fps_mode'
+def read_video(path, first, n, mode):
+    p = subprocess.run([FFMPEG, '-v', 'error', '-threads', '1', '-ss', f'{max(0, first-.5)/FPS:.5f}', '-i', path, '-frames:v', str(n),
+        mode, 'passthrough', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
     f = np.frombuffer(p.stdout, np.uint8).reshape(-1, 200, 320, 3)
     assert len(f) == n, (first, len(f), n)
     return f
 
-def read_audio(path, first, n):
+def read_audio(path, first, n, peak):
     s = np.memmap(path, '<i2', 'r'); i = first*SPF
     c = np.array(s[i:i+n*SPF], np.float32); c = np.pad(c, (0, n*SPF-len(c)))
     k = 64; c[:k] *= np.linspace(0, 1, k); c[-k:] *= np.linspace(1, 0, k)   # no clicks at jumps
-    return np.clip(np.round(c*PEAK), -127, 127).astype(np.int8)
+    return np.clip(np.round(c*peak), -127, 127).astype(np.int8)
 
 def tiles(img):           # (200,320,c) -> (1000,64*c)
     c = img.shape[2] if img.ndim == 3 else 1
@@ -127,28 +128,35 @@ def encode(f, snd, tol):
 
 def job(a):
     e, o = a; name = os.path.join(o.out, f"C{e['start']:05d}.DLV")
-    if os.path.exists(name) and not o.force: return
+    if os.path.exists(name) and not o.force: return None
     n = e['frames']; first = e['start']-OFFSET
-    data, mse, sizes = encode(read_video(o.video, first, n), read_audio(o.audio, first, n), o.tol)
+    data, mse, sizes = encode(read_video(o.video, first, n, o.mode), read_audio(o.audio, first, n, o.peak), o.tol)
     with open(name+'.tmp', 'wb') as h: h.write(data)
     os.replace(name+'.tmp', name)
     k = np.array(sizes)*FPS/1000; busy = np.convolve(k, np.ones(min(24, n))/min(24, n), 'valid').max()
-    print(json.dumps(dict(clip=e['start'], name=e['names'][0], frames=n, bytes=len(data), kbs=round(k.mean()), busiest=round(busy),
-                          psnr=round(10*np.log10(65025/max(mse, .01)), 1))), flush=True)
+    return json.dumps(dict(clip=e['start'], name=e['names'][0], frames=n, bytes=len(data), kbs=round(k.mean()), busiest=round(busy),
+                          psnr=round(10*np.log10(65025/max(mse, .01)), 1)))
+
+def work(a): return a[0], job(a)
 
 def main():
-    global PEAK
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for k in ('video', 'audio', 'clips', 'out'): ap.add_argument('--'+k, required=True)
     ap.add_argument('--tol', type=float, default=3.5, help='how different a tile may be before it is resent: lower is better and bigger')
     ap.add_argument('--only', help='comma-separated clip numbers'); ap.add_argument('--force', action='store_true')
-    ap.add_argument('--jobs', type=int, default=3)
+    ap.add_argument('--jobs', type=int, default=3); ap.add_argument('--details', action='store_true', help='print the size and quality of each clip')
     o = ap.parse_args(); cv2.setNumThreads(1)
-    s = np.memmap(o.audio, '<i2', 'r'); PEAK = 124/max(1, np.abs(np.array(s, np.int32)).max())   # one volume for the whole game
+    s = np.memmap(o.audio, '<i2', 'r'); o.peak = float(124/max(1, np.abs(np.array(s, np.int32)).max()))   # one volume for the whole game
+    del s; o.mode = passthrough()
     c = json.load(open(o.clips))['clips']
     if o.only: c = [e for e in c if e['start'] in set(map(int, o.only.split(',')))]
     os.makedirs(o.out, exist_ok=True); c.sort(key=lambda e: -e['frames'])
     with multiprocessing.get_context('fork' if os.name != 'nt' else None).Pool(o.jobs) if o.jobs > 1 else multiprocessing.pool.ThreadPool(1) as p:
-        for _ in p.imap_unordered(job, [(e, o) for e in c], 1): pass
+        total = sum(e['frames'] for e in c); done = 0
+        for e, r in p.imap_unordered(work, [(e, o) for e in c], 1):
+            done += e['frames']
+            if o.details and r: print(r, flush=True)
+            print(f'\r  {100*done//total:3d}%  ', end='', flush=True)
+        print()
 
 if __name__ == '__main__': main()

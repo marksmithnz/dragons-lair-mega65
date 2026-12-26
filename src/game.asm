@@ -1,7 +1,7 @@
 ; ---------------------------------------------------------------------------
 ; Dragon's Lair for the MEGA65 (64tass)
 ;
-;   64tass --cbm-prg -a src/game.asm -o sdcard/DLGAME.PRG
+;   64tass --cbm-prg -a src/game.asm -o build/DLGAME.PRG
 ;
 ; The rules, moves and timings are in gamedata.inc, made by tools/gamedata.py
 ; from DirkSimple's Dragon's Lair script by Ryan C. Gordon (zlib licence; this
@@ -301,6 +301,7 @@ start   sei
         lda #2
         sta gcnt+1
         jsr go
+        jsr clipdir
         lda #$02                ; now use the ROM's memory for tiles
         sta $d641
         clv
@@ -1425,6 +1426,38 @@ prefill lda inhead              ; have at least 256K before starting
 +       lda #1
         sta playing
         rts
+
+; ---- the clips are in the folder DLAIR at the top level of the SD card. If there's
+;      no such folder, look for them at the top level
+clipdir lda #$04                ; which SD card partition is in use?
+        jsr hdos
+        tax
+        lda #$3c                ; go to its top level
+        jsr hdos
+        ldx #foldend-folder-1   ; (names have to start on a page of their own)
+-       lda folder,x
+        sta fname,x
+        dex
+        bpl -
+        lda #>fname
+        tay
+        ldx #0
+        lda #$2e                ; setname
+        jsr hdos
+        lda #$34                ; findfile
+        jsr hdos
+        bcc +
+        lda #$0c                ; chdir
+        jsr hdos
++       ldx #foldend-folder-1   ; the buffer is for clips' names from now on
+-       lda clipnam,x
+        sta fname,x
+        dex
+        bpl -
+        rts
+folder  .text "dlair",0,"     "
+foldend
+clipnam .text "c00000.dlv",0
 
 ; ---- call Hyppo; carry set = success
 hdos    sta $d640
